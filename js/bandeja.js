@@ -39,7 +39,7 @@ async function bjLlamar(body) {
 function iniciarBandejaGlobal() {
   bjActualizarContador();
   clearInterval(bjContadorTimer);
-  bjContadorTimer = setInterval(bjActualizarContador, 30000);
+  bjContadorTimer = setInterval(() => { if (!document.hidden) bjActualizarContador(); }, 60000);
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -111,8 +111,15 @@ async function cargarBandeja() {
   clearInterval(bjTimer);
   bjTimer = setInterval(() => {
     const visible = document.getElementById('page-bandeja').classList.contains('active');
-    if (visible && !bjEditando) bjCargarDatos();
-  }, 20000);
+    if (visible && !bjEditando && !document.hidden) bjCargarDatos();
+  }, 60000);
+  if (!window.__bjVisHook) {
+    window.__bjVisHook = true;
+    document.addEventListener('visibilitychange', () => {
+      const activa = document.getElementById('page-bandeja')?.classList.contains('active');
+      if (!document.hidden && activa && !bjEditando) bjCargarDatos();
+    });
+  }
 }
 
 async function bjCargarDatos() {
@@ -127,7 +134,7 @@ async function bjCargarDatos() {
   }
   bjMensajes = m.data || [];
   bjClientes = Object.fromEntries((c.data || []).map(x => [x.ig_user_id, x]));
-  document.getElementById('bj-actualizado').textContent = 'Actualizado ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) + ' · se actualiza solo cada 20 segundos';
+  document.getElementById('bj-actualizado').textContent = 'Actualizado ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) + ' · se actualiza solo cada 60 segundos';
   bjPintarLista();
   if (bjSel) bjPintarChat(bjSel);
   bjActualizarContador();
