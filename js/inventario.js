@@ -85,6 +85,27 @@ function renderInventario() {
   }).join('');
 }
 
+// Comprime una foto antes de subirla: máximo 1200 px de lado y JPEG calidad 0.8.
+// Una foto de celular de ~2 MB queda en ~150 KB. Si algo falla, devuelve el original.
+async function comprimirFoto(archivo, maxLado = 1200, calidad = 0.8) {
+  try {
+    const bmp = await createImageBitmap(archivo, { imageOrientation: 'from-image' });
+    const escala = Math.min(1, maxLado / Math.max(bmp.width, bmp.height));
+    const w = Math.round(bmp.width * escala), h = Math.round(bmp.height * escala);
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(bmp, 0, 0, w, h);
+    if (bmp.close) bmp.close();
+    const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', calidad));
+    return (blob && blob.size < archivo.size) ? blob : archivo;
+  } catch (e) {
+    console.warn('No se pudo comprimir la foto, se sube original', e);
+    return archivo;
+  }
+}
+
 async function subirFotos(id) {
   const p = allProductos.find(x => x.id === id);
   const fotosActuales = (p && p.fotos) ? [...p.fotos] : [];
@@ -99,9 +120,16 @@ async function subirFotos(id) {
     if (!archivos.length) return;
     toast('Subiendo fotos...');
     for (const archivo of archivos) {
-      const ext = archivo.name.split('.').pop();
+      const foto = await comprimirFoto(archivo);
+      const comprimida = foto !== archivo;
+      const ext = comprimida ? 'jpg' : archivo.name.split('.').pop();
       const path = id + '/' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.' + ext;
-      const { error } = await sbClient.storage.from('fotos-productos').upload(path, archivo, { upsert: true });
+      // cacheControl largo: el nombre de cada foto es único, así el navegador la guarda y no la vuelve a pedir
+      const { error } = await sbClient.storage.from('fotos-productos').upload(path, foto, {
+        upsert: true,
+        cacheControl: '31536000',
+        contentType: comprimida ? 'image/jpeg' : (archivo.type || undefined)
+      });
       if (!error) {
         const { data } = sbClient.storage.from('fotos-productos').getPublicUrl(path);
         fotosActuales.push(data.publicUrl);
