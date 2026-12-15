@@ -60,7 +60,7 @@ function renderInventario() {
     const fotos = p.fotos && p.fotos.length ? p.fotos : [];
     const fotosHtml = fotos.length
       ? `<div style="display:flex;gap:4px;align-items:center">
-          ${fotos.slice(0,3).map(url => `<img src="${url}" style="width:32px;height:32px;object-fit:cover;border-radius:4px;cursor:pointer" onclick="verFotos('${p.id}')">`).join('')}
+          <button class="btn btn-secondary btn-sm" onclick="verFotos('${p.id}')" title="Ver fotos">📷 ${fotos.length}</button>
           ${fotos.length < 3 ? `<button class="btn btn-secondary btn-sm" onclick="subirFotos('${p.id}')" title="Agregar fotos">+</button>` : ''}
         </div>`
       : `<button class="btn btn-secondary btn-sm" onclick="subirFotos('${p.id}')">📷 Subir</button>`;
