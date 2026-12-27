@@ -3,6 +3,7 @@
 // VENTAS
 async function cargarVentas() {
   document.getElementById('venta-fecha').value = today();
+  if (window.innerWidth > 768) setTimeout(() => { const sc = document.getElementById('venta-scan-input'); if (sc) sc.focus(); }, 150);
   if (!allClientes.length) allClientes = await sb('clientes?select=*') || [];
   if (!allProductos.length) allProductos = await sb('productos?select=*&order=modelo.asc') || [];
   const endpoint = esAdmin ? 'ventas?select=*&order=fecha.desc,registrado_en.desc' : 'ventas?select=*&order=fecha.desc,registrado_en.desc&sucursal=eq.' + currentSucursal;
@@ -86,6 +87,48 @@ function seleccionarProducto(id, nombre, costo, precio) {
 }
 document.addEventListener('click', e => { if (!e.target.closest('#venta-prod-search') && !e.target.closest('#autocomplete-dropdown')) document.getElementById('autocomplete-dropdown').style.display='none'; });
 
+// ESCÁNER EN VENTAS — el lector escribe el código y completa el producto y el precio
+let ventaScanTimer = null;
+document.addEventListener('keydown', e => {
+  if (e.target.id === 'venta-scan-input' && e.key === 'Enter') {
+    e.preventDefault(); clearTimeout(ventaScanTimer); procesarVentaScan();
+  }
+});
+document.addEventListener('input', e => {
+  if (e.target.id !== 'venta-scan-input') return;
+  clearTimeout(ventaScanTimer);
+  ventaScanTimer = setTimeout(() => { if (/^789\d{10}$/.test(e.target.value.trim())) procesarVentaScan(); }, 250);
+});
+
+function procesarVentaScan() {
+  const el = document.getElementById('venta-scan-input');
+  const codigo = el.value.trim();
+  el.value = '';
+  escanearVenta(codigo);
+  el.focus();
+}
+
+function escanearVenta(codigo) {
+  if (!codigo) return;
+  const prod = allProductos.find(p => generarCodigoBarras(p.id) === codigo);
+  if (!prod) { toast('Código no encontrado: ' + codigo, 'error'); return; }
+  const nombre = (prod.modelo||'') + ' T' + (prod.talle||'') + ' ' + (prod.color||'');
+  const stock = prod.stock || 0;
+  if (document.getElementById('venta-prod-id').value === prod.id) {
+    // Mismo producto escaneado de nuevo: suma una unidad
+    const qtyEl = document.getElementById('venta-qty');
+    const nueva = (+qtyEl.value || 1) + 1;
+    if (nueva > stock) { toast('Stock insuficiente de ' + nombre + ': hay ' + stock, 'error'); return; }
+    qtyEl.value = nueva;
+    toast(nombre + ' × ' + nueva);
+    return;
+  }
+  seleccionarProducto(prod.id, nombre, prod.costo||0, prod.precio||0);
+  document.getElementById('venta-qty').value = 1;
+  if (stock <= 0) toast('⚠ ' + nombre + ' figura sin stock en el sistema', 'error');
+  else toast(nombre + ' · ' + fmt(prod.precio) + ' · stock ' + stock);
+}
+
 async function registrarVenta() {
   const prodId = document.getElementById('venta-prod-id').value;
   if (!prodId) { toast('Seleccioná un producto', 'error'); return; }
@@ -108,6 +151,7 @@ async function registrarVenta() {
   document.getElementById('venta-cliente-search').value = '';
   document.getElementById('venta-cliente-id').value = '';
   document.getElementById('venta-cliente-nombre').value = '';
+  const scanEl = document.getElementById('venta-scan-input'); if (scanEl) scanEl.focus();
   allVentas.unshift(venta);
   ventaFiltro = 'hoy';
   ventaMesEspecifico = '';
